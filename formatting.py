@@ -1,4 +1,4 @@
-﻿"""Display helpers. Money values are already calculated before they reach here."""
+"""Display helpers. Money values are already calculated before they reach here."""
 
 
 def naira(amount) -> str:
