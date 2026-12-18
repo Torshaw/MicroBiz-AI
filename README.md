@@ -2,7 +2,7 @@
 
 ### An AI agent that runs the paperwork of a Nigerian provision shop, in English, Pidgin or Yoruba.
 
-**Live demo:** `PASTE-YOUR-STREAMLIT-LINK-HERE` · **Demo video:** `PASTE-LINK-HERE`
+**Live demo:** `https://microbiz-ai-b8lvem9tsvcae7zpvkx3dl.streamlit.app/` · **Demo video:** `PASTE-LINK-HERE`
 
 > “*PASTE ONE REAL QUOTE FROM A SHOP OWNER HERE, e.g. I write everything in a notebook and I forget who owes me.*” — *name, shop, town*
 
