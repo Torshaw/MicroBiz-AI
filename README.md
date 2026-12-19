@@ -59,7 +59,7 @@ supplier order for WhatsApp.
 | **Collect money** | Drafts a polite WhatsApp reminder with the exact amount owed |
 | **Plan restocking** | Finds low-stock items, suggests quantities from the last 7 days of sales, estimates cost, drafts the supplier message |
 | **Answer business questions** | Revenue, gross profit, top products, stock levels, always from the database |
-| **Voice notes** (experimental) | Speak instead of type (English, Pidgin, Yoruba) |
+| **Voice notes** (experimental) | Speak instead of type. Works in English and Nigerian Pidgin; Yoruba support is partial |
 | **Show its work** | Every answer has a “How I worked this out” panel listing each tool the agent called |
 
 The dashboard, manual sales entry, inventory and debts pages also work without the AI.

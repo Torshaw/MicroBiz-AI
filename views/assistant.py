@@ -17,10 +17,7 @@ def render() -> None:
     st.title("AI Assistant")
     render_banner()
     st.caption(
-        "Talk to your shop in English, Pidgin or Yoruba. The agent looks things up, "
-        "prepares sales and payments, drafts restock orders and debt reminders. "
-        "**It never saves anything until you tap Confirm.**"
-    )
+        "Talk to your shop in English or Pidgin. The agent looks things up, "
 
     try:
         from ai import api_key_loaded
@@ -48,7 +45,7 @@ def render() -> None:
     audio = None
     if hasattr(st, "audio_input"):
         with st.expander("🎙️ Send a voice note instead of typing"):
-            st.caption("Speak in English, Pidgin or Yoruba, for example: “I don sell two bread to Tunde.”")
+            st.caption("Speak in English or Pidgin, for example: “I don sell two bread to Tunde.” Voice is experimental, and Yoruba is only partly supported.")
             audio = st.audio_input("Record", key=f"voice_{st.session_state.get('voice_n', 0)}")
 
     for index, message in enumerate(messages):
