@@ -1,7 +1,7 @@
 # MicroBiz AI 🇳🇬
 
 ### An AI agent that runs the paperwork of a Nigerian provision shop.
-| **Voice notes** (experimental) | Speak instead of type. Works in English and Nigerian Pidgin; Yoruba support is partial |
+**Voice notes** (experimental) | Speak instead of type. Works in English and Nigerian Pidgin; Yoruba support is partial.
 
 **Live demo:** [Open MicroBiz AI](https://microbiz-ai-b8lvem9tsvcae7zpvkx3dl.streamlit.app/) . **Demo video:** [Watch the demo](https://youtu.be/k7VD25EcNp8)
 
