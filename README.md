@@ -2,7 +2,7 @@
 
 ### An AI agent that runs the paperwork of a Nigerian provision shop, in English or Pidgin.
 
-**Live demo:** [Open MicroBiz AI](https://microbiz-ai-b8lvem9tsvcae7zpvkx3dl.streamlit.app/)
+**Live demo:** [Open MicroBiz AI](https://microbiz-ai-b8lvem9tsvcae7zpvkx3dl.streamlit.app/) . **Demo video:** [Watch the demo](https://youtu.be/k7VD25EcNp8)
 
 > **Meet Mama Ngozi.** She is a composite character, based on the kind of provision-shop owner MicroBiz AI is built for. She sells to dozens of customers a day, many on credit. Her books are a notebook, and her stock list is in her head.
 
