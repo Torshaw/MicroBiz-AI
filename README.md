@@ -2,9 +2,11 @@
 
 ### An AI agent that runs the paperwork of a Nigerian provision shop, in English, Pidgin or Yoruba.
 
-**Live demo:** `https://microbiz-ai-b8lvem9tsvcae7zpvkx3dl.streamlit.app/` · **Demo video:** `PASTE-LINK-HERE`
+**Live demo:** `https://microbiz-ai-b8lvem9tsvcae7zpvkx3dl.streamlit.app/` ·
 
-> “*PASTE ONE REAL QUOTE FROM A SHOP OWNER HERE, e.g. I write everything in a notebook and I forget who owes me.*” — *name, shop, town*
+**Meet Mama Ngozi.** She is a composite character, based on the kind of provision-shop owner MicroBiz AI is built for. She sells to dozens of customers a day, many on credit. Her books are a notebook, and her stock list is in her head.
+
+**Built for the Build track:** a stock and sales tracker with a conversational ordering assistant for Nigerian provision shops.
 
 Built for the Kwara AI Summit 2.0 AI Hackathon.
 
