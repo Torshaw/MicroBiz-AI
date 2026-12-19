@@ -9,13 +9,20 @@ Gemini plans the steps and calls tools. Python does every calculation and every 
 import json
 import logging
 import os
+import re
 import time
+import urllib.error
+import urllib.request
 import uuid
 from pathlib import Path
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
+try:  # local-model mode does not need the Gemini SDK
+    from google import genai
+    from google.genai import types
+except Exception:  # pragma: no cover
+    genai = None
+    types = None
 
 from db import now_lagos
 from formatting import naira, record_label
@@ -79,8 +86,9 @@ Taking action (you prepare, the owner confirms):
 - If a propose tool returns an error, explain it simply and say what you need from the owner.
 - If propose_sale says a product will be low or out of stock after the sale, tell the owner and offer a restock order.
 - If the owner replies "yes" or "confirm" in chat, tell them to tap the Confirm button on the card.
-- For restocking call draft_restock_plan. Quantities and costs come from that tool. Never invent others.
-- To chase debts call list_debtors, then draft_debt_reminder for each customer the owner wants to remind.
+- Whenever the owner asks what to restock, buy or order, or asks for a supplier message, you MUST call
+  draft_restock_plan (not list_low_stock). Quantities and costs come from that tool. Never invent others.
+- To chase debts or write reminders, call list_debtors, then draft_debt_reminder for each customer who owes money.
 - The message text for restock orders and reminders is shown on a card. Summarise it, do not rewrite it.
 """
 
@@ -230,7 +238,29 @@ def _get_api_key():
     return None
 
 
+def _provider() -> str:
+    """'gemini' (cloud, default) or 'ollama' (a model running on your own machine)."""
+    return os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+
+
+def _ollama_url() -> str:
+    return os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
+
+
+def _ollama_model() -> str:
+    return os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+
+
+def model_label() -> str:
+    if _provider() == "ollama":
+        return f"Local model · {_ollama_model()} via Ollama (runs on this machine)"
+    return f"Gemini · {MODEL} (cloud)"
+
+
 def api_key_loaded() -> bool:
+    """True when the agent can run: a Gemini key is set, or local-model mode is on."""
+    if _provider() == "ollama":
+        return True
     return _get_api_key() is not None
 
 
@@ -415,6 +445,14 @@ def _debt_reminder(args, ctx):
 def _propose_sale(args, ctx):
     args = args or {}
     items = args.get("items") or []
+    if isinstance(items, str):  # some smaller models send the list as JSON text
+        try:
+            items = json.loads(items)
+        except ValueError:
+            items = []
+    if isinstance(items, dict):
+        items = [items]
+    items = [item for item in items if isinstance(item, dict)]
     if not items:
         return {"error": "No items were given. Ask the owner what was sold and how many."}
 
@@ -646,21 +684,45 @@ def _generate(client, contents, config):
     raise last_error
 
 
-def run_agent(question, history=None, on_step=None, audio=None) -> dict:
-    """Run the agent for one owner message.
+def _lower_types(node):
+    """Gemini declares schema types in CAPITALS; Ollama wants JSON-schema lowercase."""
+    if isinstance(node, dict):
+        return {
+            key: (value.lower() if key == "type" and isinstance(value, str) else _lower_types(value))
+            for key, value in node.items()
+        }
+    if isinstance(node, list):
+        return [_lower_types(item) for item in node]
+    return node
 
-    audio: optional {"data": bytes, "mime_type": "audio/wav"} voice note.
-    Returns {"answer": str, "trace": [...], "actions": [...]}.
-    """
-    cleaned = (question or "").strip()
-    if not cleaned and not audio:
-        raise ValueError("Enter a message.")
-    if len(cleaned) > 500:
-        raise ValueError("Please keep the message under 500 characters.")
-    key = _get_api_key()
-    if not key:
-        raise RuntimeError("GEMINI_API_KEY is missing.")
 
+def _ollama_tools():
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": d["name"],
+                "description": d["description"],
+                "parameters": _lower_types(d["parameters"]),
+            },
+        }
+        for d in TOOLS[0]["function_declarations"]
+    ]
+
+
+def _dispatch(name, arguments, ctx, on_step):
+    """Run one tool and record it for the 'How I worked this out' panel."""
+    label = STEP_LABELS.get(name, name)
+    if on_step:
+        on_step(label)
+    result = run_tool(name, arguments, ctx)
+    ctx["trace"].append(
+        {"tool": name, "label": label, "args": arguments, "summary": _summarise(name, result)}
+    )
+    return result
+
+
+def _build_prompt(cleaned, history, audio) -> str:
     prompt = (
         f"Current time in Lagos: {now_lagos():%A %d %B %Y, %H:%M}.\n\n"
         f"Previous conversation:\n{_history_text(history)}\n\n"
@@ -672,6 +734,23 @@ def run_agent(question, history=None, on_step=None, audio=None) -> dict:
         )
     else:
         prompt += f"Current message:\n{cleaned}"
+    return prompt
+
+
+def _result(answer, ctx):
+    return {"answer": answer, "trace": ctx["trace"], "actions": ctx["actions"]}
+
+
+GAVE_UP = "I could not finish that from the shop records. Please ask a more specific question."
+NO_ANSWER = "I could not find an answer in the shop records."
+
+
+def _run_gemini(prompt, audio, on_step) -> dict:
+    key = _get_api_key()
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY is missing.")
+    if genai is None:
+        raise RuntimeError("The Gemini SDK is not installed. Run: pip install google-genai")
 
     parts = [types.Part.from_text(text=prompt)]
     if audio:
@@ -690,25 +769,13 @@ def run_agent(question, history=None, on_step=None, audio=None) -> dict:
         response = _generate(client, contents, config)
         calls = response.function_calls or []
         if not calls:
-            text = (response.text or "").strip() or "I could not find an answer in the shop records."
-            return {"answer": text, "trace": ctx["trace"], "actions": ctx["actions"]}
+            return _result((response.text or "").strip() or NO_ANSWER, ctx)
 
         contents.append(response.candidates[0].content)
         results = []
         for call in calls:
             arguments = dict(call.args) if call.args else {}
-            label = STEP_LABELS.get(call.name, call.name)
-            if on_step:
-                on_step(label)
-            result = run_tool(call.name, arguments, ctx)
-            ctx["trace"].append(
-                {
-                    "tool": call.name,
-                    "label": label,
-                    "args": arguments,
-                    "summary": _summarise(call.name, result),
-                }
-            )
+            result = _dispatch(call.name, arguments, ctx, on_step)
             results.append(
                 types.Part.from_function_response(
                     name=call.name,
@@ -716,12 +783,106 @@ def run_agent(question, history=None, on_step=None, audio=None) -> dict:
                 )
             )
         contents.append(types.Content(role="user", parts=results))
+    return _result(GAVE_UP, ctx)
 
-    return {
-        "answer": "I could not finish that from the shop records. Please ask a more specific question.",
-        "trace": ctx["trace"],
-        "actions": ctx["actions"],
-    }
+
+def _ollama_chat(messages) -> dict:
+    url = _ollama_url()
+    body = json.dumps(
+        {
+            "model": _ollama_model(),
+            "messages": messages,
+            "tools": _ollama_tools(),
+            "stream": False,
+            "options": {"temperature": 0.2},
+        }
+    ).encode()
+    request = urllib.request.Request(
+        f"{url}/api/chat", data=body, headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            return json.loads(response.read().decode())
+    except urllib.error.HTTPError as error:
+        detail = error.read()[:200].decode(errors="replace")
+        raise RuntimeError(
+            f"Ollama returned an error ({error.code}). Is the model '{_ollama_model()}' installed? "
+            f"Run: ollama pull {_ollama_model()}. Details: {detail}"
+        ) from error
+    except urllib.error.URLError as error:
+        raise RuntimeError(
+            f"Could not reach Ollama at {url}. Start it with: ollama serve"
+        ) from error
+
+
+def _run_ollama(prompt, on_step) -> dict:
+    """Same agent, same tools, same confirm step, but the model runs on this machine."""
+    messages = [
+        {"role": "system", "content": SYSTEM_INSTRUCTION},
+        {"role": "user", "content": prompt},
+    ]
+    ctx = {"actions": [], "trace": []}
+    for _ in range(MAX_STEPS):
+        message = (_ollama_chat(messages).get("message")) or {}
+        calls = message.get("tool_calls") or []
+        if not calls:
+            return _result((message.get("content") or "").strip() or NO_ANSWER, ctx)
+
+        messages.append(
+            {"role": "assistant", "content": message.get("content") or "", "tool_calls": calls}
+        )
+        for call in calls:
+            function = call.get("function") or {}
+            name = function.get("name", "")
+            arguments = function.get("arguments") or {}
+            if isinstance(arguments, str):
+                try:
+                    arguments = json.loads(arguments)
+                except ValueError:
+                    arguments = {}
+            result = _dispatch(name, dict(arguments), ctx, on_step)
+            messages.append(
+                {"role": "tool", "tool_name": name, "content": json.dumps(result, default=str)}
+            )
+    return _result(GAVE_UP, ctx)
+
+
+def _ensure_cards(text, result, on_step):
+    """Safety net: if the owner clearly asked for a restock order or payment reminders
+    and the model skipped the tool that builds the card, run that tool ourselves."""
+    if not text:
+        return result
+    ctx = {"actions": result["actions"], "trace": result["trace"]}
+    kinds = {action["type"] for action in ctx["actions"]}
+
+    if re.search(r"re-?stock|stock up|supplier|re-?order", text, re.I) and "restock" not in kinds:
+        _dispatch("draft_restock_plan", {}, ctx, on_step)
+
+    if re.search(r"remind|chase", text, re.I) and "message" not in kinds:
+        for debtor in list_debtors()[:3]:
+            _dispatch("draft_debt_reminder", {"customer_name": debtor["customer"]}, ctx, on_step)
+    return result
+
+
+def run_agent(question, history=None, on_step=None, audio=None) -> dict:
+    """Run the agent for one owner message.
+
+    audio: optional {"data": bytes, "mime_type": "audio/wav"} voice note (Gemini only).
+    Returns {"answer": str, "trace": [...], "actions": [...]}.
+    """
+    cleaned = (question or "").strip()
+    if not cleaned and not audio:
+        raise ValueError("Enter a message.")
+    if len(cleaned) > 500:
+        raise ValueError("Please keep the message under 500 characters.")
+
+    if _provider() == "ollama":
+        if audio:
+            raise ValueError("Voice notes need the Gemini model. Please type your message in local-model mode.")
+        result = _run_ollama(_build_prompt(cleaned, history, None), on_step)
+    else:
+        result = _run_gemini(_build_prompt(cleaned, history, audio), audio, on_step)
+    return _ensure_cards(cleaned, result, on_step)
 
 
 def ask_assistant(question, history=None) -> str:
