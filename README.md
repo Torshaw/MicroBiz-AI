@@ -22,9 +22,9 @@ Built by **Abdulmuiz Abdulazeez Arikewushola** for the Kwara AI Summit 2.0 AI Ha
 |---|---|
 | ![Debts](screenshots/debts.png) | ![Restock table](screenshots/restock-table.png) |
 
-![Supplier message and WhatsApp button](screenshots/restock-message.png)
-
-![Dashboard](screenshots/dashboard.png)
+| Restock: supplier message and WhatsApp | Dashboard |
+|---|---|
+| ![Supplier message and WhatsApp button](screenshots/restock-message.png) | ![Dashboard](screenshots/dashboard.png) |
 
 ---
 
