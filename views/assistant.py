@@ -1,4 +1,4 @@
-"""Chat with the shop agent in English, Pidgin or Yoruba. Text or voice note."""
+"""Chat with the shop agent in English or Pidgin. Text or voice note."""
 
 import streamlit as st
 
@@ -18,6 +18,9 @@ def render() -> None:
     render_banner()
     st.caption(
         "Talk to your shop in English or Pidgin. The agent looks things up, "
+        "prepares sales and payments, drafts restock orders and debt reminders. "
+        "**It never saves anything until you tap Confirm.**"
+    )
 
     try:
         from ai import api_key_loaded
